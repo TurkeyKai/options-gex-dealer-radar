@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "options-gex-dealer-radar"
+version = "1.0.0"
+description = "Options market microstructure radar: Dealer Gamma Exposure (GEX), Zero-Gamma Flip level, Call/Put Walls, Vanna Exposure (VEX), and warm SVG HTML reports."
+readme = "README.md"
+license = {text = "MIT"}
+authors = [{name = "Kai Teng", email = "632125398@qq.com"}]
+requires-python = ">=3.10"
+
+[project.scripts]
+gex-radar = "gex_radar.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import csv
 import math
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal, Sequence
 
 OptionSide = Literal["call", "put"]
@@ -64,7 +66,7 @@ def contract_gex_and_vex(
     """
     t = contract.maturity_years
     sig = contract.iv
-    if t <= 0 or sig <= 0 or contract.open_interest <= 0:
+    if spot <= 0 or contract.strike <= 0 or t <= 0 or sig <= 0 or contract.open_interest <= 0:
         return 0.0, 0.0
 
     sqrt_t = math.sqrt(t)
@@ -126,6 +128,11 @@ def analyze_dealer_positioning(
     rate: float = 0.045,
 ) -> GEXReport:
     """Compute per-strike GEX/VEX profile, Call Wall, Put Wall, and Gamma Flip."""
+    if not chain:
+        raise ValueError("Options chain must contain at least one contract.")
+    if spot <= 0:
+        raise ValueError("Spot price must be positive.")
+
     by_strike: dict[float, list[float]] = {}
     for c in chain:
         gex, vex = contract_gex_and_vex(spot, c, rate=rate)
@@ -184,3 +191,40 @@ def build_sample_option_chain(spot: float = 590.0) -> list[OptionContract]:
         chain.append(OptionContract(k, 21 / 252.0, iv, call_oi, "call"))
         chain.append(OptionContract(k, 21 / 252.0, iv, put_oi, "put"))
     return chain
+
+
+def load_chain_from_csv(path: str | Path) -> list[OptionContract]:
+    """Load listed option contracts from a CSV file.
+
+    Expected columns: strike, maturity_years (or dte), iv, open_interest, side [, multiplier].
+    """
+    contracts: list[OptionContract] = []
+    with Path(path).open("r", encoding="utf-8", newline="") as fh:
+        reader = csv.DictReader(fh)
+        for row in reader:
+            side_raw = (row.get("side") or "").strip().lower()
+            if side_raw not in ("call", "put"):
+                continue
+            strike = float(row["strike"])
+            if "maturity_years" in row and row["maturity_years"]:
+                maturity = float(row["maturity_years"])
+            elif "dte" in row and row["dte"]:
+                maturity = float(row["dte"]) / 252.0
+            else:
+                raise ValueError("CSV must contain either 'maturity_years' or 'dte'.")
+            iv = float(row["iv"])
+            oi = int(float(row["open_interest"]))
+            mult = int(float(row.get("multiplier") or 100))
+            contracts.append(
+                OptionContract(
+                    strike=strike,
+                    maturity_years=maturity,
+                    iv=iv,
+                    open_interest=oi,
+                    side="call" if side_raw == "call" else "put",
+                    multiplier=mult,
+                )
+            )
+    if not contracts:
+        raise ValueError(f"No valid option contracts found in {path}.")
+    return contracts

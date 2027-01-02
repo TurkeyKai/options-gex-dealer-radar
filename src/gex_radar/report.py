@@ -36,8 +36,17 @@ def _gex_svg(rep: GEXReport, width: int = 760, height: int = 270) -> str:
     )
 
 
-def render_gex_html(rep: GEXReport, output_path: str | Path | None = None) -> str:
+def render_gex_html(
+    rep: GEXReport,
+    output_path: str | Path | None = None,
+    briefing: str | None = None,
+    used_lm_studio: bool = False,
+) -> str:
     flip_txt = f"${rep.gamma_flip:,.2f}" if rep.gamma_flip is not None else "N/A"
+    brief_html = ""
+    if briefing:
+        src = "Local LM Studio Live" if used_lm_studio else "Offline Deterministic Fallback"
+        brief_html = f'<section class="card"><h2>Dealer Flow Memo ({src})</h2><pre style="white-space:pre-wrap;font-family:inherit;margin:0;">{briefing}</pre></section>'
     doc = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -72,6 +81,7 @@ def render_gex_html(rep: GEXReport, output_path: str | Path | None = None) -> st
       <h2>Net Dealer Gamma Exposure Profile by Strike</h2>
       {_gex_svg(rep)}
     </section>
+    {brief_html}
   </div>
 </body>
 </html>

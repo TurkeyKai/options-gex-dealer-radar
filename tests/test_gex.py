@@ -2,18 +2,24 @@
 
 from __future__ import annotations
 
+import io
+import json
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
+from unittest.mock import patch
 
 from gex_radar import (
     OptionContract,
     analyze_dealer_positioning,
     build_sample_option_chain,
     contract_gex_and_vex,
+    explain_gex_via_lm_studio,
     load_chain_from_csv,
     render_gex_html,
 )
+from gex_radar.cli import main as cli_main
 
 
 class TestGEXRadar(unittest.TestCase):
@@ -77,6 +83,31 @@ class TestGEXRadar(unittest.TestCase):
             self.assertTrue(out.exists())
             self.assertIn("<svg", doc)
             self.assertIn("SPY", doc)
+
+    def test_lm_studio_offline_fallback(self) -> None:
+        rep = analyze_dealer_positioning("SPY", 590.0, build_sample_option_chain(spot=590.0))
+        with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("offline")):
+            txt, live = explain_gex_via_lm_studio(rep)
+        self.assertFalse(live)
+        self.assertIn("Offline Options GEX Desk Note", txt)
+
+    def test_lm_studio_live_mock(self) -> None:
+        rep = analyze_dealer_positioning("SPY", 590.0, build_sample_option_chain(spot=590.0))
+        class _R(io.BytesIO):
+            def __enter__(self): return self
+            def __exit__(self, *a): return None
+        with patch("urllib.request.urlopen", return_value=_R(json.dumps({"choices": [{"message": {"content": "Positive GEX regime dampens intraday realized vol."}}]}).encode())):
+            txt, live = explain_gex_via_lm_studio(rep)
+        self.assertTrue(live)
+        self.assertIn("GEX regime", txt)
+
+    def test_cli_with_lm_studio_and_report(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "gex_cli.html"
+            with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("offline")):
+                rc = cli_main(["--lm-studio", "--report", str(out)])
+            self.assertEqual(rc, 0)
+            self.assertIn("Dealer Flow Memo", out.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
